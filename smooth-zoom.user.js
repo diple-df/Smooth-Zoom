@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smooth Zoom to Cursor
 // @namespace    https://github.com/diple-df/Smooth-Zoom
-// @version      3.0.0
+// @version      3.0.1
 // @description  Trackpad-style smooth zoom to the cursor (Ctrl+Wheel). One transform write per frame, zero work at idle. Crisp at rest, fixed elements keep their screen rect. Native Ctrl +/- left intact. Configurable via menu.
 // @description:ru Плавный зум к курсору (Ctrl+колесо). Одна запись transform за кадр, в простое скрипт не делает ничего. Чётко в покое, fixed-элементы остаются на своих местах. Родной зум Ctrl +/- не трогается. Настраивается через меню.
 // @author       diple_df x claude
@@ -613,10 +613,27 @@
         let cs;
         try { cs = getComputedStyle(el); } catch (e) { return true; }
         if (!cs) return true;
-        if (cs.transform && cs.transform !== 'none') return false;
+        // Собственный transform корня мешает, только если он меняет
+        // масштаб. translate/rotate/perspective (и служебный
+        // matrix(1,0,0,1,0,0) на YouTube) ничего не растягивают, а наш
+        // transform всё равно перезаписывается и восстанавливается.
+        const tf = cs.transform;
+        if (tf && tf !== 'none') {
+            const m = tf.match(/matrix(3d)?\(([^)]+)\)/);
+            if (m) {
+                const p = m[2].split(',').map(Number);
+                // matrix(a,b,c,d,e,f) → a,d; matrix3d(...) → p[0], p[5]
+                const sx = m[1] ? p[0] : p[0];
+                const sy = m[1] ? p[5] : p[3];
+                if (isFinite(sx) && isFinite(sy) &&
+                    (Math.abs(sx - 1) > 0.001 || Math.abs(sy - 1) > 0.001)) return false;
+            } else if (/scale/.test(tf)) {
+                return false;
+            }
+        }
         if (cs.zoom && cs.zoom !== 'normal' && cs.zoom !== '1') {
-            const n = parseFloat(cs.zoom);
-            if (isFinite(n) && n > 0 && Math.abs(n - 1) > 0.001) return false;
+            const z = parseFloat(cs.zoom);
+            if (isFinite(z) && z > 0 && Math.abs(z - 1) > 0.001) return false;
         }
         return true;
     }

@@ -175,6 +175,19 @@ no animation loop, no timers, no MutationObserver, no wheel listener, no layout 
 Measured in headless Edge: zero `requestAnimationFrame` calls during a one-second idle
 window, both at rest and while zoomed-and-settled.
 
+### Pages that set their own transform on the root
+
+Some sites (YouTube and most SPAs) put a service transform on `<html>` —
+`translateZ(0)`, `matrix(1,0,0,1,0,0)` and the like. It does not scale anything;
+it only promotes the layer to the GPU. The script used to treat any transform on
+the root as "the page is already zoomed" and silently did nothing, which is why
+zoom stopped working on those sites.
+
+Now only a real scale blocks zoom: the matrix is parsed and its `a`/`d`
+components (or `m11`/`m22` for `matrix3d`) are compared with 1. A translate-only
+transform is left alone and the page zooms normally, with the original transform
+restored on exit.
+
 ### Known limitations
 
 - At the very edge of a page the cursor anchor is bounded by the pan limits
